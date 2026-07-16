@@ -90,9 +90,15 @@ export class StorageConsumer extends BaseStreamConsumer {
         );
         await Promise.all(heartbeatPromises);
 
+        // Publish successfully persisted metrics to Redis Pub/Sub for live clients (Read Path fanout)
+        const publishPromises = metricsToPersist.map((metric) =>
+          this.redisClient.publish('telemetry_pubsub', JSON.stringify(metric))
+        );
+        await Promise.all(publishPromises);
+
         logger.info(
           { recordCount: metricsToPersist.length, uniqueNodes: latestHeartbeats.size },
-          'StorageConsumer: Successfully batch-persisted telemetry metrics and updated node heartbeats'
+          'StorageConsumer: Successfully batch-persisted telemetry metrics, heartbeats, and published to Pub/Sub'
         );
       } catch (err: any) {
         logger.error(
