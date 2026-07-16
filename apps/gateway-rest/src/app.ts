@@ -27,6 +27,18 @@ export const buildApp = (): FastifyInstance => {
   // 2. Register tracing hooks
   server.addHook('onRequest', traceHook);
 
+  server.addHook('onResponse', async (request, reply) => {
+    const traceId = (request as any).traceId;
+    request.log.info({
+      traceId,
+      service: 'gateway-rest',
+      route: request.routerPath || request.url,
+      latency: Math.round(reply.getResponseTime() * 100) / 100,
+      status: reply.statusCode,
+      method: request.method,
+    }, 'HTTP Request Completed');
+  });
+
   // 3. Register custom validation error handler
   server.setErrorHandler((error, request, reply) => {
     const traceId = (request as any).traceId;

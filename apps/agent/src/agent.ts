@@ -55,7 +55,9 @@ const postRequest = (urlPath: string, payload: object): Promise<any> => {
         try {
           const parsed = JSON.parse(body);
           if (res.statusCode && res.statusCode >= 400) {
-            reject(new Error(parsed.error || `HTTP ${res.statusCode}`));
+            const error = new Error(parsed.error || `HTTP ${res.statusCode}`) as any;
+            error.statusCode = res.statusCode;
+            reject(error);
           } else {
             resolve(parsed);
           }
@@ -188,15 +190,20 @@ const runAgent = async () => {
     }
   }
 
-  const nodeId = config.nodeId;
   console.log(`🚀 Starting system telemetry loop for Node: ${config.hostname}`);
 
   // Run the gather and ship loop every 2 seconds
   setInterval(async () => {
     try {
+      // Self-healing: if nodeId was cleared, trigger re-registration before sending stats
+      if (!config.nodeId) {
+        config.nodeId = await registerAgent(config);
+        return;
+      }
+
       const metrics = await gatherMetrics();
       const payload = {
-        nodeId,
+        nodeId: config.nodeId,
         ...metrics,
       };
 
@@ -210,9 +217,27 @@ const runAgent = async () => {
       }
     } catch (error: any) {
       console.warn(`⚠️ Failed to ship telemetry: ${error.message} (Will retry in next tick)`);
+      if (error.statusCode === 404) {
+        console.log('🚨 Node ID rejected by server (404). Clearing local credentials and triggering re-registration...');
+        config.nodeId = undefined;
+        try {
+          fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2), 'utf8');
+        } catch (fsErr) {
+          console.error('Failed to wipe configuration:', fsErr);
+        }
+      }
     }
   }, 2000);
 };
+
+// Handle graceful shutdown
+const shutdown = () => {
+  console.log('\n🛑 Agent shutting down gracefully...');
+  process.exit(0);
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 // Start the daemon agent
 runAgent();
