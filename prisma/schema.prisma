@@ -1,0 +1,84 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id              String          @id @default(uuid()) @db.Uuid
+  email           String          @unique
+  username        String
+  passwordHash    String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  diagnostics     DiagnosticLog[]
+
+  @@map("users")
+}
+
+model Node {
+  id             String          @id @default(uuid()) @db.Uuid
+  hostname       String
+  ipAddress      String
+  osType         String
+  status         String          // "online" | "offline" | "degraded"
+  lastHeartbeat  DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  metrics        Metric[]
+  alerts         Alert[]
+
+  @@map("nodes")
+}
+
+model Metric {
+  id                String   @id @default(uuid()) @db.Uuid
+  nodeId            String   @db.Uuid
+  cpuUtilization    Float
+  memoryUtilization Float
+  networkInBytes    Float
+  networkOutBytes   Float
+  latencyMs         Float
+  packetLossPct     Float
+  traceId           String?
+  createdAt         DateTime @default(now())
+
+  node              Node     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([nodeId, createdAt(sort: Desc)])
+  @@map("metrics")
+}
+
+model Alert {
+  id          String    @id @default(uuid()) @db.Uuid
+  nodeId      String    @db.Uuid
+  alertType   String    // "CPU_HIGH" | "MEM_HIGH" | "OFFLINE" | "HIGH_LATENCY"
+  message     String
+  severity    String    // "warning" | "critical"
+  status      String    // "active" | "resolved"
+  traceId     String?
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  node        Node      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([nodeId, status])
+  @@map("alerts")
+}
+
+model DiagnosticLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  triggererId  String   @db.Uuid
+  targetHost   String
+  checkType    String   // "PING" | "PORT_SCAN" | "DNS_RESOLVER"
+  results      Json
+  traceId      String?
+  createdAt    DateTime @default(now())
+
+  triggerer    User     @relation(fields: [triggererId], references: [id], onDelete: Cascade)
+
+  @@map("diagnostic_logs")
+}

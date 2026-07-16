@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sentinel-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: sentinel
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - sentinel-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: sentinel-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - sentinel-net
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinel-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:password123@postgres:5432/sentinel?schema=public
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=e9a9a3b6807e780a4714dbf559779df5cb101aef0e8549646c07340e4f20bf80
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - sentinel-net
+
+  agent-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: monitored-node-1
+    environment:
+      - SERVER_URL=http://gateway:3000
+    depends_on:
+      - gateway
+    networks:
+      - sentinel-net
+
+  agent-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: monitored-node-2
+    environment:
+      - SERVER_URL=http://gateway:3000
+    depends_on:
+      - gateway
+    networks:
+      - sentinel-net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  sentinel-net:
+    driver: bridge

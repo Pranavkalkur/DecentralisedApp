@@ -1,0 +1,36 @@
+# Dependency directories
+node_modules/
+jspm_packages/
+
+# Build outputs
+dist/
+build/
+out/
+
+# Environment secrets
+.env
+.env.production
+.env.local
+
+# Database local storage
+*.db
+*.db-journal
+
+# Agent dynamic configuration lease (generated at runtime)
+*agent.config.json
+
+# IDE logs and configurations
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# OS file logs
+.DS_Store
+Thumbs.db
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

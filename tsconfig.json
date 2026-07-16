@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "lib": ["es2022"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "outDir": "./dist",
+    "rootDir": "./",
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@sentinel/config": ["packages/config/src/env.ts"],
+      "@sentinel/logger": ["packages/logger/src/index.ts"],
+      "@sentinel/tracing": ["packages/tracing/src/index.ts"],
+      "@sentinel/validation": ["packages/validation/src/index.ts"],
+      "@sentinel/telemetry": ["services/telemetry/src/index.ts"]
+    }
+  },
+  "include": ["apps/**/*", "packages/**/*", "services/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,0 +1,33 @@
+# --- STAGE 1: Build & Compile ---
+FROM node:20-alpine AS builder
+
+WORKDIR /usr/src/app
+
+COPY package*.json tsconfig.json ./
+
+RUN npm ci
+
+# Copy all source directories for cross-package compilation
+COPY apps ./apps/
+COPY packages ./packages/
+COPY services ./services/
+
+# Compile TypeScript
+RUN npx tsc
+
+# --- STAGE 2: Runtime ---
+FROM node:20-alpine AS runner
+
+WORKDIR /usr/src/app
+
+ENV NODE_ENV=production
+
+COPY package*.json ./
+
+# Install production dependencies
+RUN npm ci --only=production && npm cache clean --force
+
+# Copy compiled JavaScript from builder
+COPY --from=builder /usr/src/app/dist ./dist
+
+CMD ["node", "dist/apps/agent/src/agent.js"]
