@@ -64,7 +64,7 @@ export const restRoutes = async (server: FastifyInstance) => {
       request.log.info({ traceId, nodeId }, 'Gateway HTTP: ingest telemetry');
 
       try {
-        const metric = await telemetryService.ingestTelemetry(
+        const { entryId } = await telemetryService.ingestTelemetry(
           {
             nodeId,
             cpuUtilization,
@@ -79,7 +79,7 @@ export const restRoutes = async (server: FastifyInstance) => {
 
         return reply.status(201).send({
           success: true,
-          metricId: metric.id,
+          entryId,
           traceId,
         });
       } catch (error: any) {

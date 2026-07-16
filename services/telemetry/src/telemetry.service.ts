@@ -1,6 +1,7 @@
 import { telemetryRepository } from './telemetry.repository';
-import { RegisterNodeInput, IngestTelemetryInput } from '@sentinel/validation';
+import { RegisterNodeInput, IngestTelemetryInput, TelemetryEvent } from '@sentinel/validation';
 import { logger } from '@sentinel/logger';
+import { telemetryProducer } from './telemetry.producer';
 
 export class TelemetryService {
   /**
@@ -36,30 +37,36 @@ export class TelemetryService {
   }
 
   /**
-   * Validates and persists a node's telemetry metrics
+   * Validates and publishes a node's telemetry metrics to Redis Streams.
+   * Under Stage 3, the database persistence is handled asynchronously by the worker.
    */
   async ingestTelemetry(input: IngestTelemetryInput, traceId: string) {
     const { nodeId } = input;
 
     logger.debug({ traceId, nodeId }, 'Service processing telemetry metrics');
 
-    // 1. Verify node exists in registry
+    // 1. Verify node exists in registry (Read Path/Gateway check)
     const node = await telemetryRepository.findNodeById(nodeId);
     if (!node) {
       logger.warn({ traceId, nodeId }, 'Ingestion rejected: Node does not exist');
       throw new Error(`Node not found with ID ${nodeId}`);
     }
 
-    // 2. Create metric record in PostgreSQL
-    const metric = await telemetryRepository.createMetric({
-      ...input,
+    // 2. Publish structured event to Redis Streams (Single Write action)
+    const event: TelemetryEvent = {
+      eventType: 'telemetry.ingested',
+      version: 'v1',
       traceId,
-    });
+      timestamp: Date.now(),
+      nodeId,
+      payload: input,
+    };
+    
+    const entryId = await telemetryProducer.publish(event);
 
-    // 3. Keep node online and update heartbeat
-    await telemetryRepository.updateNodeHeartbeat(nodeId, 'online', new Date());
-
-    return metric;
+    // Note: Database updates (inserting metric, updating lastHeartbeat status)
+    // are now entirely delegated to the Storage Worker to keep this endpoint hot.
+    return { entryId, traceId };
   }
 }
 export const telemetryService = new TelemetryService();

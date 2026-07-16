@@ -21,3 +21,12 @@ export const ingestTelemetrySchema = z.object({
 });
 
 export type IngestTelemetryInput = z.infer<typeof ingestTelemetrySchema>;
+
+export interface TelemetryEvent {
+  eventType: 'telemetry.ingested';
+  version: 'v1';
+  traceId: string;
+  timestamp: number;
+  nodeId: string;
+  payload: IngestTelemetryInput;
+}
