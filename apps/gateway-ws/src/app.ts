@@ -4,8 +4,9 @@ import Redis from 'ioredis';
 import { env } from '@sentinel/config';
 import { logger } from '@sentinel/logger';
 import { ingestTelemetrySchema } from '@sentinel/validation';
-import { telemetryProducer } from '@sentinel/telemetry';
+import { telemetryProducer, redis } from '@sentinel/telemetry';
 import { connectionManager } from './connection.manager';
+import jwt from 'jsonwebtoken';
 
 export const buildWsApp = (): FastifyInstance => {
   const server = fastify({
@@ -65,6 +66,9 @@ export const buildWsApp = (): FastifyInstance => {
       const ws = (connection as any).socket || connection;
       let isAlive = true;
 
+      // Track connection metric
+      redis.incr('metrics:connected_agents').catch(() => {});
+
       // Handle ping/pong heartbeats
       ws.on('pong', () => {
         isAlive = true;
@@ -107,15 +111,39 @@ export const buildWsApp = (): FastifyInstance => {
 
       ws.on('close', () => {
         logger.info('📡 WS Gateway: Agent WebSocket connection closed');
+        redis.decr('metrics:connected_agents').catch(() => {});
         clearInterval(pingInterval);
       });
     });
 
     // Channel B: Dashboard Subscription & Live Telemetry Stream
     fastifyInstance.get('/ws/dashboard', { websocket: true }, (connection, req) => {
-      logger.info('💻 WS Gateway: Dashboard client connected via WebSocket');
       const ws = (connection as any).socket || connection;
       let isAlive = true;
+
+      // Extract JWT from query parameters: ws://localhost:3001/ws/dashboard?token=<jwt>
+      const url = new URL(req.url || '', 'http://localhost');
+      const token = url.searchParams.get('token');
+
+      if (!token) {
+        logger.warn('💻 WS Gateway: Rejected dashboard socket (Missing authentication token)');
+        ws.send(JSON.stringify({ error: 'Unauthorized: Missing token' }));
+        ws.terminate();
+        return;
+      }
+
+      try {
+        const decoded = jwt.verify(token, env.JWT_SECRET);
+        logger.info({ user: (decoded as any).email || (decoded as any).id }, '💻 WS Gateway: Dashboard client authenticated');
+      } catch (err: any) {
+        logger.warn({ error: err.message }, '💻 WS Gateway: Rejected dashboard socket (Invalid token)');
+        ws.send(JSON.stringify({ error: 'Unauthorized: Invalid token' }));
+        ws.terminate();
+        return;
+      }
+
+      logger.info('💻 WS Gateway: Dashboard client connection active');
+      redis.incr('metrics:connected_dashboards').catch(() => {});
 
       // Register heartbeat listeners
       ws.on('pong', () => {
@@ -158,6 +186,7 @@ export const buildWsApp = (): FastifyInstance => {
 
       ws.on('close', () => {
         logger.info('💻 WS Gateway: Dashboard WebSocket connection closed');
+        redis.decr('metrics:connected_dashboards').catch(() => {});
         clearInterval(pingInterval);
         connectionManager.removeConnection(ws);
       });

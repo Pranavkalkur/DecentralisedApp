@@ -11,6 +11,7 @@ export type RegisterNodeInput = z.infer<typeof registerNodeSchema>;
 
 // Schema for HTTP-based telemetry ingestion (used in Milestone 1)
 export const ingestTelemetrySchema = z.object({
+  id: z.string().uuid('Invalid metric ID format').optional(),
   nodeId: z.string().uuid('Invalid node ID format'),
   cpuUtilization: z.number().min(0).max(100),
   memoryUtilization: z.number().min(0).max(100),

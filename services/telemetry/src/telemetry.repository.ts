@@ -59,5 +59,36 @@ export class TelemetryRepository {
       },
     });
   }
+
+  /**
+   * Retrieves all registered nodes (Read Path)
+   */
+  async findAllNodes() {
+    return prisma.node.findMany({
+      orderBy: { hostname: 'asc' },
+    });
+  }
+
+  /**
+   * Retrieves latest historical metrics for a specific node
+   */
+  async findNodeMetrics(nodeId: string, limit = 100) {
+    return prisma.metric.findMany({
+      where: { nodeId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+  }
+
+  /**
+   * Retrieves recent alerts for a specific node
+   */
+  async findNodeAlerts(nodeId: string, limit = 50) {
+    return prisma.alert.findMany({
+      where: { nodeId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+  }
 }
 export const telemetryRepository = new TelemetryRepository();

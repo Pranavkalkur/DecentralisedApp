@@ -1,10 +1,11 @@
-import { redis, prisma, StorageConsumer } from '@sentinel/telemetry';
+import { redis, prisma, StorageConsumer, RedisEventPublisher } from '@sentinel/telemetry';
 import { logger } from '@sentinel/logger';
 
 async function main() {
   logger.info('🚀 Starting Sentinel Telemetry Storage Worker...');
 
-  const consumer = new StorageConsumer(redis);
+  const eventPublisher = new RedisEventPublisher(redis);
+  const consumer = new StorageConsumer(redis, eventPublisher);
 
   // Start the polling loop
   await consumer.start();

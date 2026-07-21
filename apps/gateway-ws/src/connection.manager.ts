@@ -1,5 +1,6 @@
 import { WebSocket } from 'ws';
 import { logger } from '@sentinel/logger';
+import { redis } from '@sentinel/telemetry';
 
 export class ConnectionManager {
   // Map nodeId -> Set of dashboard sockets subscribed to this node
@@ -67,6 +68,7 @@ export class ConnectionManager {
           { nodeId, bufferedBytes: socket.bufferedAmount },
           'ConnectionManager: Slow client buffer congested. Dropping packet.'
         );
+        redis.incr('metrics:backpressure_drops').catch(() => {});
         continue;
       }
 

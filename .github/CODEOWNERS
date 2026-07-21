@@ -1,0 +1,21 @@
+# Designated review owners for Sentinel core packages and configurations
+
+# Global owners for overall repository
+*                       @pranavkalkur
+
+# Database & Schema migrations
+/prisma/                @pranavkalkur
+
+# Services & Ingestion layer
+/services/telemetry/    @pranavkalkur
+
+# Edge Agent & Diagnostics Probe modules
+/apps/agent/            @pranavkalkur
+
+# Gateways
+/apps/gateway-rest/     @pranavkalkur
+/apps/gateway-ws/       @pranavkalkur
+/apps/storage-worker/   @pranavkalkur
+
+# Shared packages
+/packages/              @pranavkalkur

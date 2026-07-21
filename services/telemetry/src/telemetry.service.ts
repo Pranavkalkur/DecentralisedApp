@@ -2,6 +2,8 @@ import { telemetryRepository } from './telemetry.repository';
 import { RegisterNodeInput, IngestTelemetryInput, TelemetryEvent } from '@sentinel/validation';
 import { logger } from '@sentinel/logger';
 import { telemetryProducer } from './telemetry.producer';
+import { redis } from './redis';
+import crypto from 'crypto';
 
 export class TelemetryService {
   /**
@@ -59,14 +61,47 @@ export class TelemetryService {
       traceId,
       timestamp: Date.now(),
       nodeId,
-      payload: input,
+      payload: {
+        ...input,
+        id: crypto.randomUUID(), // Unique metric identifier to enable idempotency checks
+      },
     };
     
+    const start = Date.now();
     const entryId = await telemetryProducer.publish(event);
+    const duration = Date.now() - start;
+
+    // Track write path latency asynchronously
+    redis.pipeline()
+      .incrby('metrics:total_publish_time', duration)
+      .incr('metrics:total_publish_count')
+      .exec()
+      .catch(() => {});
 
     // Note: Database updates (inserting metric, updating lastHeartbeat status)
     // are now entirely delegated to the Storage Worker to keep this endpoint hot.
     return { entryId, traceId };
+  }
+
+  /**
+   * Retrieves all registered nodes in the environment
+   */
+  async getAllNodes() {
+    return telemetryRepository.findAllNodes();
+  }
+
+  /**
+   * Retrieves the historical metrics log for a node
+   */
+  async getNodeMetrics(nodeId: string, limit?: number) {
+    return telemetryRepository.findNodeMetrics(nodeId, limit);
+  }
+
+  /**
+   * Retrieves the alerts log for a node
+   */
+  async getNodeAlerts(nodeId: string, limit?: number) {
+    return telemetryRepository.findNodeAlerts(nodeId, limit);
   }
 }
 export const telemetryService = new TelemetryService();

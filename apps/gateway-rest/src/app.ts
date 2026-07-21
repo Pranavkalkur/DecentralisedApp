@@ -3,6 +3,8 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { traceHook } from '@sentinel/tracing';
 import { env } from '@sentinel/config';
 import { restRoutes } from './routes';
+import fs from 'fs';
+import path from 'path';
 
 export const buildApp = (): FastifyInstance => {
   const server = fastify({
@@ -69,6 +71,13 @@ export const buildApp = (): FastifyInstance => {
 
   // 4. Register REST API routes prefixed for versioning
   server.register(restRoutes, { prefix: '/api/v1/nodes' });
+
+  // Serve real-time telemetry dashboard (Milestone 5 UI)
+  server.get('/', async (request, reply) => {
+    const htmlPath = path.resolve(__dirname, '../public/index.html');
+    reply.type('text/html');
+    return fs.readFileSync(htmlPath, 'utf8');
+  });
 
   // Standard healthcheck
   server.get('/health', async () => {

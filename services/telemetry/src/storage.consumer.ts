@@ -3,19 +3,23 @@ import { prisma } from './db';
 import { TelemetryEvent } from '@sentinel/validation';
 import { logger } from '@sentinel/logger';
 import Redis from 'ioredis';
+import { IEventPublisher } from './event.publisher';
 
 export class StorageConsumer extends BaseStreamConsumer {
   protected streamName = 'telemetry_stream';
   protected groupName = 'telemetry_storage_group';
   protected consumerName = `telemetry_storage_worker_${process.pid}`;
+  private eventPublisher: IEventPublisher;
 
-  constructor(redisClient: Redis) {
+  constructor(redisClient: Redis, eventPublisher: IEventPublisher) {
     super(redisClient);
+    this.eventPublisher = eventPublisher;
   }
 
   /**
    * Processes a batch of events by bulk-inserting them into PostgreSQL
    * and updating the heartbeat status of their corresponding monitored nodes.
+   * Utilizes skipDuplicates to enforce database-level idempotency under At-Least-Once streams.
    */
   protected async handleEvents(events: { id: string; data: any }[]): Promise<string[]> {
     const metricsToPersist: any[] = [];
@@ -50,6 +54,7 @@ export class StorageConsumer extends BaseStreamConsumer {
 
       // Map event payloads directly to database columns
       metricsToPersist.push({
+        id: payload.id, // Idempotency check: map exact metrics ID from producer
         nodeId,
         cpuUtilization: payload.cpuUtilization,
         memoryUtilization: payload.memoryUtilization,
@@ -72,10 +77,12 @@ export class StorageConsumer extends BaseStreamConsumer {
 
     // 2. Perform batch insert and node heartbeats concurrently
     if (metricsToPersist.length > 0) {
+      const start = Date.now();
       try {
-        // Bulk insert metrics records
+        // Bulk insert metrics records - skip duplicates to ensure idempotency
         await prisma.metric.createMany({
           data: metricsToPersist,
+          skipDuplicates: true,
         });
 
         // Concurrently update heartbeats and online status for all active nodes in the batch
@@ -90,15 +97,24 @@ export class StorageConsumer extends BaseStreamConsumer {
         );
         await Promise.all(heartbeatPromises);
 
-        // Publish successfully persisted metrics to Redis Pub/Sub for live clients (Read Path fanout)
+        // Publish successfully persisted metrics to the Event Publisher abstraction (Read Path fanout)
         const publishPromises = metricsToPersist.map((metric) =>
-          this.redisClient.publish('telemetry_pubsub', JSON.stringify(metric))
+          this.eventPublisher.publish('telemetry_pubsub', metric)
         );
         await Promise.all(publishPromises);
 
+        const duration = Date.now() - start;
+
+        // Record processing latency metrics asynchronously in Redis
+        this.redisClient.pipeline()
+          .incrby('metrics:total_processing_time', duration)
+          .incr('metrics:total_processing_count')
+          .exec()
+          .catch(() => {});
+
         logger.info(
           { recordCount: metricsToPersist.length, uniqueNodes: latestHeartbeats.size },
-          'StorageConsumer: Successfully batch-persisted telemetry metrics, heartbeats, and published to Pub/Sub'
+          'StorageConsumer: Successfully batch-persisted telemetry metrics, heartbeats, and published to event subscriber'
         );
       } catch (err: any) {
         logger.error(
